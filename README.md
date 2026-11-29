@@ -10,6 +10,7 @@
 2. 同步撤班申请
 3. 隔离级别校核
 4. 总调度审批交接
+5. 夜班交班取证包
 
 ## 核心机制
 
@@ -85,6 +86,23 @@ API 网关 `http://127.0.0.1:18475`。直接后端端口为 `19475`，数据库�
   }
 }
 ```
+
+## 夜班交班取证包
+
+夜班交接按接力点把演练凭证打包，仅收录“发起取证那一刻已完成（`succeeded`）”的演练。
+
+- **冻结快照**：建包在单事务内 `SELECT … FOR UPDATE` 锁定所有已完成且未入包的 run。取证与演练并发时，演练照常入库，但本次发起后才完成的演练锁不到、不进当前包，留到下一次交班；同一 run 还有唯一约束兜底，保证一场演练只进一个包、不重不漏。
+- **三要件齐备**：每场演练必须同时具备班表（输入 `roster`）、两档证据（`repeatable_read` 与 `serializable`）和完成审计（`run.finished`）。任一缺件或校验值对不上，整包回滚拦下（HTTP 422），并在 `issues` 中点名是哪场演练、哪一类问题（如 `completion_audit_missing`、`evidence_checksum_mismatch`）。
+- **按批下载、断点续传**：条目按 `(finished_at_ms, run_id)` 定序，包内编号 `seq` 连续。下载用纯 `offset` 游标、无服务端会话，中断后凭原包编号（`HP…`）加 `next_offset` 即可续领，服务重启也不受影响；重试同一 `(包, offset)` 返回的内容与顺序字节级一致。包级 `package_checksum` 覆盖全部条目，领完可端到端核对。
+
+| 方法 | 路径 | 权限 | 说明 |
+|---|---|---|---|
+| POST | `/api/handoffs` | operator/admin | 发起取证，入参 `{"label":"…"}`；无候选 409、校验失败 422 |
+| GET | `/api/handoffs` | 已登录 | 交班包列表 |
+| GET | `/api/handoffs/{包编号或ID}` | 已登录 | 包元数据（含 `entry_count`、`checksum`） |
+| GET | `/api/handoffs/{包编号或ID}/entries?offset=0&limit=100` | 已登录 | 分页领取，返回 `next_offset`、`has_more` |
+
+`limit` 上限 `HANDOFF_PAGE_SIZE`（默认 100）。包编号形如 `HP000000000001`，由事务级咨询锁串行分配，并发建包不重号。建包与完整下载分别记 `handoff.created`、`handoff.downloaded` 审计。
 
 ## 目录与配置
 

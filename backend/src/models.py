@@ -48,4 +48,30 @@ audits = Table(
     Column("subject", String(36), nullable=False),
     Column("created_at_ms", BigInteger, nullable=False),
     Index("audit_created", "created_at_ms"),
+    Index("audit_subject_action", "subject", "action"),
+)
+handoff_packages = Table(
+    "handoff_packages", metadata,
+    Column("id", String(36), primary_key=True),
+    Column("package_no", String(32), nullable=False, unique=True),
+    Column("label", String(100), nullable=False),
+    Column("owner", String(160), ForeignKey("users.email"), nullable=False),
+    Column("cutoff_ms", BigInteger, nullable=False),
+    Column("entry_count", Integer, nullable=False),
+    Column("checksum", String(64), nullable=False),
+    Column("created_at_ms", BigInteger, nullable=False),
+    Index("handoff_package_created", "created_at_ms"),
+)
+handoff_entries = Table(
+    "handoff_entries", metadata,
+    Column("id", String(36), primary_key=True),
+    Column("package_id", String(36), ForeignKey("handoff_packages.id"), nullable=False),
+    Column("run_id", String(36), ForeignKey("runs.id"), nullable=False, unique=True),
+    Column("seq", Integer, nullable=False),
+    Column("roster_checksum", String(64), nullable=False),
+    Column("repeatable_checksum", String(64), nullable=False),
+    Column("serializable_checksum", String(64), nullable=False),
+    Column("checksum", String(64), nullable=False),
+    Column("created_at_ms", BigInteger, nullable=False),
+    Index("handoff_entry_order", "package_id", "seq", unique=True),
 )

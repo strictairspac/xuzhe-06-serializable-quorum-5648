@@ -15,6 +15,6 @@ DATABASE = URL.create(
     os.environ["DB_DRIVER"],
     username=os.environ["DB_USER"],
     password=os.environ["DB_PASSWORD"],
-    host="db",
+    host=os.getenv("DB_HOST", "db"),
     database=os.environ["DB_NAME"],
 )
